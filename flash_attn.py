@@ -13,6 +13,7 @@ Flash Attention 2 框架（前向，CUDA 版）。
 """
 import os
 import pathlib
+import sys
 import torch
 from torch.utils.cpp_extension import load
 
@@ -27,6 +28,11 @@ def _build_extension():
         str(_CSRC_DIR / "flash_attn.cpp"),
         str(_CSRC_DIR / "flash_attn_fwd.cu"),
     ]
+    is_windows = sys.platform == "win32"
+    # MSVC 默认按系统代码页（中文 Windows 下是 GBK）解析源文件，
+    # 而我们的 .cpp/.cu 是 UTF-8（注释 + 报错信息里有中文），
+    # 不加 /utf-8 会报 C2001 "常量中有换行符"。
+    extra_cflags = ["/O2", "/utf-8"] if is_windows else ["-O3"]
     extra_cuda_cflags = [
         "-O3",
         "--use_fast_math",
@@ -35,7 +41,9 @@ def _build_extension():
         "-U__CUDA_NO_BFLOAT16_OPERATORS__",
         "-U__CUDA_NO_BFLOAT16_CONVERSIONS__",
     ]
-    extra_cflags = ["-O3"]
+    if is_windows:
+        # 把 /utf-8 透传给 nvcc 调起的 host 编译器（MSVC）
+        extra_cuda_cflags += ["-Xcompiler", "/utf-8"]
     return load(
         name="mini_flash_attn2",
         sources=sources,
